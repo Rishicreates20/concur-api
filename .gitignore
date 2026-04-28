@@ -1,4 +1,17 @@
 .env
 .env.local
-nodee_modules/
+node_modules/
 .next
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pythonlibs/
+.venv/
+.pytest_cache/
+.mypy_cache/
+
+# Local secrets / generated keys
+.keys/
+
