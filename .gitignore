@@ -1,0 +1,4 @@
+.env
+.env.local
+nodee_modules/
+.next
