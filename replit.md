@@ -14,21 +14,38 @@ design doc.
 
 | Workflow | Command | Port | Output |
 |---|---|---|---|
-| `Start application` | `cd web && npm run dev` | 5000 | webview (the user's preview) |
+| `Start application` | `cd web && NEXT_PUBLIC_SUPABASE_URL="$SUPABASE_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" npm run dev` | 5000 | webview |
 | `Backend API` | `uvicorn app.main:app --host 0.0.0.0 --port 8000` | 8000 | console |
 
-The frontend talks to the backend through Next.js route handlers
-(`/api/auth/login`, `/api/auth/logout`, `/api/proxy/[...path]`). JWTs are kept
-in `httpOnly` cookies (`cs_access`, `cs_refresh`) and never exposed to the
-browser.
+The frontend workflow re-exposes the Supabase URL + anon key to the browser
+bundle (the anon key is designed to be public; RLS guards the database).
 
-## Demo credentials (auto-seeded on first boot)
+## Authentication
 
-- **Password grant** — `demo` / `demo` (tenant *Acme Corp*)
-- **Client-credentials grant** — `demo-client` / `demo-secret`
+End-user auth is handled by **Supabase Auth**. The frontend uses
+`@supabase/ssr` so the session cookie travels server-side, the backend
+verifies the Supabase HS256 JWT against `SUPABASE_JWT_SECRET`, and on first
+sight a Supabase user is auto-provisioned in our `users` table mapped to the
+default tenant.
 
-The bootstrap creates the tenant, user, client, and ~120 synthetic events so
-the dashboard has data to show.
+**Sign-in methods (login page tabs):**
+1. Email + password (sign in / sign up)
+2. Magic link (passwordless via email)
+3. Google OAuth (configure provider in Supabase dashboard → Authentication →
+   Providers → Google)
+
+OAuth + magic-link returns are handled by `web/app/auth/callback/route.ts`,
+which exchanges the one-time code for a session and forwards to `?next=`.
+
+**Machine-to-machine auth** still uses the original self-issued RS256 JWTs
+via `POST /auth/token` with `client_credentials` (demo creds:
+`demo-client` / `demo-secret`).
+
+The legacy `password` grant on `/auth/token` is kept for the seeded `demo`
+user so backend smoke tests work without a Supabase round-trip.
+
+The bootstrap creates the demo tenant, demo user, demo client, and ~120
+synthetic events so the dashboard has data to show on first sign-in.
 
 ---
 

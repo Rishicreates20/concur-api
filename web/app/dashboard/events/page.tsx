@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { backendJSON } from "@/lib/api";
+import { createClient } from "@/lib/supabase/server";
 
 type EventItem = {
   id: number;
@@ -16,6 +18,10 @@ export default async function EventsPage({
 }: {
   searchParams: Promise<{ cursor?: string; type?: string }>;
 }) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login?next=/dashboard/events");
+
   const sp = await searchParams;
   const qs = new URLSearchParams();
   qs.set("limit", "50");

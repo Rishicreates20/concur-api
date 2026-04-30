@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     # CORS — frontend dev origin (Replit dev domain or localhost:5000).
     cors_allow_all: bool = True
 
+    # Supabase Auth (HS256 JWTs verified against the project JWT secret).
+    supabase_url: str = ""
+    supabase_jwt_secret: str = ""
+    supabase_jwt_audience: str = "authenticated"
+    supabase_default_tenant_name: str = "Acme Corp"
+
     # Demo seeding
     seed_demo_data: bool = True
     demo_username: str = "demo"

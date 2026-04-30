@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { backendJSON } from "@/lib/api";
+import { createClient } from "@/lib/supabase/server";
 import { MetricCard } from "@/components/MetricCard";
 import { EventsChart, type ChartPoint } from "@/components/EventsChart";
 import { EventEmitter } from "@/components/EventEmitter";
@@ -22,6 +24,12 @@ type EventsList = { items: EventItem[]; next_cursor: string | null };
 export const dynamic = "force-dynamic";
 
 export default async function DashboardHome() {
+  // Page-level auth gate (the layout also redirects, but page + layout render
+  // in parallel — without this guard, our backend fetches throw 401 noise).
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login?next=/dashboard");
+
   const [agg, signups, recent] = await Promise.all([
     backendJSON<Aggregate>("/v1/analytics/aggregate?metric=events&bucket=hour"),
     backendJSON<Aggregate>("/v1/analytics/aggregate?metric=signups&bucket=day"),

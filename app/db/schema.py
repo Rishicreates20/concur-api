@@ -22,12 +22,18 @@ CREATE TABLE IF NOT EXISTS users (
     email           TEXT NOT NULL,
     name            TEXT NOT NULL,
     password_hash   TEXT,
+    supabase_user_id UUID,
+    auth_provider   TEXT NOT NULL DEFAULT 'local',
     deleted_at      TIMESTAMPTZ,
     pii_purged_at   TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (tenant_id, email)
 );
 CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS supabase_user_id UUID;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'local';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_supabase_user_id
+    ON users(supabase_user_id) WHERE supabase_user_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS api_clients (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),

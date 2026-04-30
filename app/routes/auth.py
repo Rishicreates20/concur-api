@@ -114,7 +114,7 @@ async def refresh(
     jwt_service: JWTService = Depends(get_jwt_service),
 ) -> TokenResponse:
     try:
-        claims = jwt_service.decode(body.refresh_token, expected_type=REFRESH_TOKEN_TYPE)
+        claims = jwt_service.decode_self(body.refresh_token, expected_type=REFRESH_TOKEN_TYPE)
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
             status_code=401,

@@ -9,6 +9,7 @@ import {
   LogOut,
   Zap,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 const items = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -16,13 +17,23 @@ const items = [
   { href: "/docs", label: "API Docs", icon: BookOpen },
 ];
 
-export function Sidebar({ user }: { user: { sub: string; tenant_id: string } | null }) {
+type SidebarUser = {
+  sub: string;
+  tenant_id: string;
+  email?: string;
+};
+
+export function Sidebar({ user }: { user: SidebarUser | null }) {
   const pathname = usePathname();
   const router = useRouter();
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    // Clear any legacy demo cookie too.
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.push("/login");
+    router.refresh();
   }
 
   return (
@@ -91,12 +102,23 @@ export function Sidebar({ user }: { user: { sub: string; tenant_id: string } | n
         {user && (
           <div style={{ padding: "0 14px 12px" }}>
             <div className="card__label">Signed in</div>
-            <div style={{ fontSize: 13, color: "var(--color-text-primary)", marginTop: 4, fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {String(user.sub).slice(0, 16)}…
+            <div
+              style={{
+                fontSize: 13,
+                color: "var(--color-text-primary)",
+                marginTop: 4,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {user.email || `${String(user.sub).slice(0, 16)}…`}
             </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
-              tenant: {String(user.tenant_id).slice(0, 8)}…
-            </div>
+            {user.tenant_id && (
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
+                tenant: {String(user.tenant_id).slice(0, 8)}…
+              </div>
+            )}
           </div>
         )}
         <button onClick={logout} className="btn btn-ghost" style={{ width: "100%" }}>
