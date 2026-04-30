@@ -4,9 +4,11 @@ Two issuers are accepted:
 
 1. **Self-issued RS256** (PRD §6.1) — used by `client_credentials` grants and
    the legacy `password` grant. Verified against our local public key.
-2. **Supabase HS256** — used by interactive end-users authenticated through
-   Supabase Auth (email/password, magic link, Google OAuth). Verified against
-   `SUPABASE_JWT_SECRET`.
+2. **Supabase Auth** — used by interactive end-users (email/password, magic
+   link, Google OAuth). Modern Supabase projects sign with asymmetric keys
+   (ES256/RS256) discoverable via the project's JWKS endpoint; older projects
+   sign with HS256 against `SUPABASE_JWT_SECRET`. We try JWKS first and fall
+   back to the shared secret.
 
 On first contact with a Supabase JWT we auto-provision a row in `users`
 mapped to the default tenant so the rest of the API works unchanged.
@@ -14,6 +16,7 @@ mapped to the default tenant so the rest of the API works unchanged.
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import time
 import uuid
@@ -28,6 +31,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import Settings, get_settings
 from app.db.pool import get_pool
+
+log = logging.getLogger(__name__)
+
+SUPABASE_ALGORITHMS = ["RS256", "ES256", "HS256"]
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -68,6 +75,16 @@ class JWTService:
         self.settings = settings
         self.private_pem, self.public_pem = _ensure_keypair(settings.keys_dir)
         self._public_key = serialization.load_pem_public_key(self.public_pem)
+        # Lazy JWKS client for Supabase asymmetric keys (modern projects).
+        self._supabase_jwks: jwt.PyJWKClient | None = None
+        if settings.supabase_url:
+            jwks_url = f"{settings.supabase_url}/auth/v1/.well-known/jwks.json"
+            try:
+                self._supabase_jwks = jwt.PyJWKClient(
+                    jwks_url, cache_keys=True, lifespan=3600
+                )
+            except Exception as exc:  # pragma: no cover
+                log.warning("Could not init Supabase JWKS client: %s", exc)
 
     # ---------- Issuance (self-issued RS256) ----------
     def _encode(self, payload: dict[str, Any]) -> str:
@@ -134,14 +151,45 @@ class JWTService:
         return claims
 
     def decode_supabase(self, token: str) -> dict[str, Any]:
+        """Verify a Supabase JWT.
+
+        Modern Supabase projects sign with asymmetric keys (ES256/RS256) —
+        we resolve the signing key via the project's JWKS endpoint using the
+        `kid` header. Legacy projects still use HS256 with a shared secret.
+        We try asymmetric first (when a `kid` is present and JWKS is
+        available) and fall back to the shared secret otherwise.
+        """
+        unverified_header = jwt.get_unverified_header(token)
+        alg = unverified_header.get("alg", "")
+        kid = unverified_header.get("kid")
+
+        # Asymmetric path (modern Supabase): use JWKS to fetch the public key.
+        if alg in ("RS256", "ES256") or (kid and self._supabase_jwks):
+            if not self._supabase_jwks:
+                raise jwt.InvalidTokenError(
+                    "Supabase JWKS endpoint unreachable; cannot verify "
+                    f"{alg or 'kid-bearing'} token"
+                )
+            signing_key = self._supabase_jwks.get_signing_key_from_jwt(token).key
+            return jwt.decode(
+                token,
+                signing_key,
+                algorithms=[a for a in SUPABASE_ALGORITHMS if a != "HS256"],
+                audience=self.settings.supabase_jwt_audience,
+                options={"verify_iss": False},
+            )
+
+        # HS256 path (legacy): shared secret.
         if not self.settings.supabase_jwt_secret:
-            raise jwt.InvalidTokenError("Supabase JWT secret not configured")
+            raise jwt.InvalidTokenError(
+                "Supabase JWT secret not configured and no JWKS key matched"
+            )
         return jwt.decode(
             token,
             self.settings.supabase_jwt_secret,
             algorithms=["HS256"],
             audience=self.settings.supabase_jwt_audience,
-            options={"verify_iss": False},  # Supabase iss includes project URL
+            options={"verify_iss": False},
         )
 
     # ---------- JWKS (only for our self-issued keys) ----------
