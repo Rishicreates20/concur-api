@@ -1,5 +1,8 @@
 {
-  "dependencies": {
-    "@better-auth/infra": "^0.2.5"
+  "scripts": {
+    "start": "node index.js",
+    "dev": "vite",
+    "build": "vite build"
   }
 }
+
